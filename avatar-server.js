@@ -123,7 +123,11 @@ async function handleAvatar(request,env,user,u){
       if(!task.id){await env.BUCKET.delete('public-audio/'+audio);delete job.audio;job.status='failed';job.error='AVATAR_FAILED';await save(job);return json({success:false,error:'AVATAR_FAILED'},502)}
       job.task=String(task.id);job.status='processing';
       // The provider task id is what lets the job be followed later, so retry this save a few times.
-      for(let i=0;;i++){try{await save(job);break}catch(e){if(i>=2)throw e;await new Promise(r=>setTimeout(r,500*(i+1)))}}
+      for(let i=0;;i++){try{await save(job);break}catch(e){if(i>=2){
+        // Storage is down: log the paid task so it can be found in the worker logs; never resubmit.
+        console.error('AVATAR_TASK_UNSAVED',JSON.stringify({job:job.id,task:job.task,user}));
+        return json({success:false,error:'AVATAR_SAVE_FAILED',detail:'task '+job.task},502)}
+        await new Promise(r=>setTimeout(r,500*(i+1)))}}
       return json({success:true,job:view(job)});
     }
     if(u.pathname==='/api/avatar/job'&&request.method==='GET'){
