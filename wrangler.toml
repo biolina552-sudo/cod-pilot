@@ -10,6 +10,10 @@ command = "npm run build"
 [ai]
 binding = "AI"
 
+# Hourly cleanup of expired public voices (cloudflare/entry.js scheduled).
+[triggers]
+crons = ["17 * * * *"]
+
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "cod-pilot-media"

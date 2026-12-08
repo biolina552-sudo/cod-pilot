@@ -212,7 +212,11 @@ function item(j){
   it.append(p);
   if(j.status==='done'){const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src=j.video;const a=document.createElement('a');a.className='dl';a.href=j.video;a.download='cod-pilot-'+j.id+'.mp4';a.textContent='⬇️ حمل الفيديو (MP4)';it.append(v,a)}
   else if(j.status==='failed'){const s=document.createElement('p');s.className='err';s.textContent='❌ ما تصاوبش'+(j.error?': '+j.error:'');it.append(s)}
-  else{const s=document.createElement('p');s.textContent='⏳ مازال كيتصاوب...';it.append(s);follow(j.id).then(refresh,refresh)}
+  else{const s=document.createElement('p');s.textContent='⏳ مازال كيتصاوب...';it.append(s);
+    // A permanent error (key, sign-in) stops following; the owner resumes by hand once it is fixed.
+    const watch=()=>follow(j.id).then(refresh,e=>{if(e.terminal)return refresh();s.className='err';s.textContent='⚠️ '+e.message;
+      const b=document.createElement('button');b.className='light';b.textContent='🔄 عاود شوف';b.onclick=()=>{b.remove();s.className='';s.textContent='⏳ مازال كيتصاوب...';watch()};it.append(b)});
+    watch()}
   return it;
 }
 async function refresh(){

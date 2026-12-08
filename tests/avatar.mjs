@@ -101,6 +101,12 @@ const after=await (await call('/api/avatar/list')).json();assert.equal(after.job
 assert.equal([...env.BUCKET.m.keys()].filter(k=>k.startsWith('public-audio/')).length,0);
 globalThis.fetch=realFetch;
 
+// Hourly cleanup deletes only expired voices, without any app request.
+const {deleteExpiredVoices}=await import('../cloudflare/entry.js');
+await env.BUCKET.put('public-audio/old.wav',wav(1),{customMetadata:{expires:String(Date.now()-1)}});
+await env.BUCKET.put('public-audio/new.wav',wav(1),{customMetadata:{expires:String(Date.now()+60000)}});
+assert.equal(await deleteExpiredVoices(env),1);assert.ok(!env.BUCKET.m.has('public-audio/old.wav')&&env.BUCKET.m.has('public-audio/new.wav'));
+
 // Page script parses.
 const html=readFileSync('avatar.html','utf8');new vm.Script(html.match(/<script>([\s\S]*)<\/script>/)[1]);
 console.log('PASS avatar videos: guards, character, script, price, WaveSpeedAI submit/poll/fail, public voice URL cleanup, no key leaks, page syntax');

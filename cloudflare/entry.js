@@ -43,7 +43,20 @@ async function identify(request,env){
   return null;
 }
 
+// Hourly (wrangler.toml [triggers]): delete talking-video voices whose public time is over,
+// so cleanup never depends on someone opening the app.
+export async function deleteExpiredVoices(env,now=Date.now()){
+  if(!env.BUCKET)return 0;let cursor,n=0;
+  do{
+    const l=await env.BUCKET.list({prefix:'public-audio/',cursor,include:['customMetadata']});
+    for(const o of l.objects)if(!(Number(o.customMetadata?.expires)>now)){await env.BUCKET.delete(o.key);n++}
+    cursor=l.truncated?l.cursor:undefined;
+  }while(cursor);
+  return n;
+}
+
 export default {
+  async scheduled(event,env,ctx){ctx.waitUntil(deleteExpiredVoices(env))},
   async fetch(request,env,ctx){
     const headers=new Headers(request.headers);
     for(const name of IDENTITY_HEADERS)headers.delete(name);
