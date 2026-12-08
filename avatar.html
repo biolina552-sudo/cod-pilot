@@ -165,7 +165,7 @@ async function speak(text,voice,style){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // One follower per job; a network or server hiccup is retried with a growing wait,
 // so a paid job is never dropped. The job stays in the list and resumes on reload.
-const followers=new Map();
+const followers=new Map(),paused=new Map();
 function follow(id,el){
   if(followers.has(id))return followers.get(id);
   const run=(async()=>{
@@ -173,7 +173,7 @@ function follow(id,el){
     while(Date.now()-start<30*60*1000){
       let d=null;
       try{d=await api('/api/avatar/job?id='+encodeURIComponent(id));wait=5000}
-      catch(e){if(['AVATAR_KEY_INVALID','NOT_FOUND','AVATAR_OWNER_ONLY','UNAUTHENTICATED'].includes(e.code))throw e;wait=Math.min(wait*2,60000)}
+      catch(e){if(['AVATAR_KEY_INVALID','NOT_FOUND','AVATAR_OWNER_ONLY','UNAUTHENTICATED'].includes(e.code)){paused.set(id,e);throw e}wait=Math.min(wait*2,60000)}
       if(d&&d.job.status==='done')return d.job;
       if(d&&d.job.status==='failed')throw Object.assign(new Error('WaveSpeedAI ما قدرش يكمل الفيديو'+(d.job.error?' ('+d.job.error+')':'')+'.'),{terminal:true});
       if(el)say(el,'⏳ الفيديو كيتصاوب... ('+Math.floor((Date.now()-start)/60000)+' دقيقة)'+(d?'':' كنعاودو نتصلو...')+' تقدر تسد الصفحة، غادي تلقاه لتحت.');
@@ -214,9 +214,11 @@ function item(j){
   else if(j.status==='failed'){const s=document.createElement('p');s.className='err';s.textContent='❌ ما تصاوبش'+(j.error?': '+j.error:'');it.append(s)}
   else{const s=document.createElement('p');s.textContent='⏳ مازال كيتصاوب...';it.append(s);
     // A permanent error (key, sign-in) stops following; the owner resumes by hand once it is fixed.
-    const watch=()=>follow(j.id).then(refresh,e=>{if(e.terminal)return refresh();s.className='err';s.textContent='⚠️ '+e.message;
-      const b=document.createElement('button');b.className='light';b.textContent='🔄 عاود شوف';b.onclick=()=>{b.remove();s.className='';s.textContent='⏳ مازال كيتصاوب...';watch()};it.append(b)});
-    watch()}
+    // A paused job stays paused across list refreshes until the owner clicks resume.
+    const stop=e=>{s.className='err';s.textContent='⚠️ '+e.message;
+      const b=document.createElement('button');b.className='light';b.textContent='🔄 عاود شوف';b.onclick=()=>{b.remove();paused.delete(j.id);s.className='';s.textContent='⏳ مازال كيتصاوب...';watch()};it.append(b)};
+    const watch=()=>follow(j.id).then(refresh,e=>e.terminal?refresh():stop(e));
+    if(paused.has(j.id))stop(paused.get(j.id));else watch()}
   return it;
 }
 async function refresh(){
