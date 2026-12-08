@@ -100,6 +100,14 @@ assert.equal(r.status,502);assert.match(body,/AVATAR_KEY_INVALID/);assert.ok(!bo
 const after=await (await call('/api/avatar/list')).json();assert.equal(after.jobs[0].status,'failed');assert.equal(after.jobs[0].error,'AVATAR_KEY_INVALID');
 assert.equal([...env.BUCKET.m.keys()].filter(k=>k.startsWith('public-audio/')).length,0);
 globalThis.fetch=realFetch;
+// The paid submit worked but the task could not be saved (3 tries): the owner gets the task id, not a "try again".
+const realPut=env.BUCKET.put.bind(env.BUCKET);let jobWrites=0;
+env.BUCKET.put=async(k,...a)=>{if(k.startsWith('avatar-jobs/')&&++jobWrites>1)throw new Error('R2 down');return realPut(k,...a)};
+const errLog=console.error;let logged=null;console.error=(tag,info)=>{if(tag==='AVATAR_TASK_UNSAVED')logged=info};
+r=await call('/api/avatar/start?image='+ch.image,{raw:wav(4),type:'audio/wav'});const saveBody=await r.json();
+env.BUCKET.put=realPut;console.error=errLog;
+assert.equal(r.status,502);assert.equal(saveBody.error,'AVATAR_SAVE_FAILED');assert.match(saveBody.detail,/task123/);
+assert.equal(jobWrites,4);assert.equal(JSON.parse(logged).task,'task123');
 
 // Hourly cleanup deletes only expired voices, without any app request.
 const {deleteExpiredVoices}=await import('../cloudflare/entry.js');
