@@ -57,11 +57,12 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           VOICE_OWNER_ID: ${{ secrets.VOICE_OWNER_ID }}
+          WAVESPEED_API_KEY: ${{ secrets.WAVESPEED_API_KEY }}
         run: |
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || unset CLOUDFLARE_ACCOUNT_ID
           node -e '
             const out = {};
-            for (const k of ["GEMINI_API_KEY", "VOICE_OWNER_ID"]) {
+            for (const k of ["GEMINI_API_KEY", "VOICE_OWNER_ID", "WAVESPEED_API_KEY"]) {
               let v = (process.env[k] || "").trim();
               if (k === "VOICE_OWNER_ID") v = v.toLowerCase();
               if (v) out[k] = v;

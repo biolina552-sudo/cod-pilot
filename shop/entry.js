@@ -48,6 +48,15 @@ export default {async fetch(request,env){
     return new Response(request.method==='HEAD'?null:o.body,{headers:{'content-type':o.httpMetadata?.contentType||'image/jpeg','cache-control':'public, max-age=31536000, immutable','access-control-allow-origin':'*',...SECURITY}});
   }
 
+  // Voices for talking-character videos: random names, read by WaveSpeedAI, deleted after the job.
+  m=path.match(/^\/aud\/([a-f0-9]{24}\.wav)$/);
+  if(m){
+    if(!['GET','HEAD'].includes(request.method))return notFound();
+    const o=await env.BUCKET.get('public-audio/'+m[1]);
+    if(!o)return notFound();
+    return new Response(request.method==='HEAD'?null:o.body,{headers:{'content-type':'audio/wav','cache-control':'no-store',...SECURITY}});
+  }
+
   m=path.match(/^\/([a-z0-9-]+)(?:\/(order|thanks))?$/);
   if(!m)return notFound();
   const page=await loadPage(env,m[1]);
