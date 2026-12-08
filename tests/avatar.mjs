@@ -69,6 +69,16 @@ const aud=await shop.fetch(new Request(sent.audio),env);assert.equal(aud.status,
 assert.equal((await shop.fetch(new Request('https://shop.test/aud/../orders.wav'),env)).status,404);
 assert.equal((await shop.fetch(new Request(sent.audio,{method:'POST'}),env)).status,404);
 
+// The job was saved before the paid call, then marked processing with its task.
+assert.equal(JSON.parse(new TextDecoder().decode(env.BUCKET.m.get('avatar-jobs/'+encodeURIComponent('owner@test.com')+'/'+job.id+'.json').bytes)).task,'task123');
+// An expired voice is no longer public, even if nobody polls.
+const audKey='public-audio/'+sent.audio.split('/').pop(),audRec=env.BUCKET.m.get(audKey);
+audRec.meta={...audRec.meta,expires:String(Date.now()-1)};assert.equal((await shop.fetch(new Request(sent.audio),env)).status,404);
+audRec.meta={...audRec.meta,expires:String(Date.now()+60000)};
+// A streamed body without Content-Length is still size-limited.
+const big=new ReadableStream({start(c){for(let i=0;i<9;i++)c.enqueue(new Uint8Array(1024*1024));c.close()}});
+assert.equal((await app.fetch(new Request(O+'/api/avatar/start?image='+ch.image,{method:'POST',headers:{'oai-authenticated-user-id':'owner@test.com',origin:O,'content-type':'audio/wav'},body:big,duplex:'half'}),env)).status,413);
+
 // Polling: still running, then done (video copied to R2, voice deleted).
 r=await (await call('/api/avatar/job?id='+job.id)).json();assert.equal(r.job.status,'processing');
 assert.equal((await call('/api/avatar/job?id='+job.id,{user:'other@test.com'})).status,403);
@@ -86,6 +96,8 @@ r=await (await call('/api/avatar/job?id='+r.job.id)).json();assert.equal(r.job.s
 const realFetch=globalThis.fetch;globalThis.fetch=async()=>Response.json({code:401,message:'invalid key ws-secret'},{status:401});
 r=await call('/api/avatar/start?image='+ch.image,{raw:wav(4),type:'audio/wav'});const body=await r.text();
 assert.equal(r.status,502);assert.match(body,/AVATAR_KEY_INVALID/);assert.ok(!body.includes('ws-secret'));
+// The rejected submit is listed as failed, not lost.
+const after=await (await call('/api/avatar/list')).json();assert.equal(after.jobs[0].status,'failed');assert.equal(after.jobs[0].error,'AVATAR_KEY_INVALID');
 assert.equal([...env.BUCKET.m.keys()].filter(k=>k.startsWith('public-audio/')).length,0);
 globalThis.fetch=realFetch;
 

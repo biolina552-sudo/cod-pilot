@@ -113,7 +113,7 @@ MAKE = r'''
 character = "1. سلمى"  #@param ["1. سلمى", "2. ياسمين", "3. يوسف", "4. الحاج عمر", "5. صورة ديالي (غادي نطلبها منك)"]
 #@markdown **النص بالدارجة** (خليه خاوي باش Gemini يكتبو من سمية المنتج):
 text = ""  #@param {type:"string"}
-#@markdown **سمية المنتج والثمن** (كيتستعملو إلا كان النص خاوي):
+#@markdown **سمية المنتج والثمن** (Gemini كيكتب منهم النص إلا كان خاوي، وكيبانو فالبانو لفوق. خليها خاوية باش ما يكونش البانو):
 product = "مثلا: سيروم الشعر، 199 درهم، التوصيل فابور"  #@param {type:"string"}
 #@markdown **الصوت:**
 voice = "تلقائي"  #@param ["تلقائي", "Kore (امرأة، قوية)", "Sulafat (امرأة، دافية)", "Leda (امرأة، شابة)", "Aoede (امرأة، خفيفة)", "Puck (راجل، فرحان)", "Orus (راجل، ثابت)", "Charon (راجل، كيشرح)", "Fenrir (راجل، متحمس)"]
@@ -313,7 +313,9 @@ layers = []  # (png path, start, end)
 # Top banner: product name, then price and free delivery in a yellow pill.
 if product.strip() and not product.startswith('مثلا'):
     parts = [x.strip() for x in re.split('[،,]', product) if x.strip()]
-    price = next((x for x in parts if re.search(r'\d', x)), '')
+    # The price is the part with money in it (درهم, DH...), so a model number like "iPhone 15" stays in the name.
+    money = re.compile(r'\d.*(درهم|دراهم|dh|mad|ريال|€|\$)|(درهم|dh|mad|\$|€).*\d', re.I)
+    price = next((x for x in parts if money.search(x)), '') or next((x for x in parts[1:] if re.fullmatch(r'[\d\s.,]+', x)), '')
     free = next((x for x in parts if 'فابور' in x or 'مجان' in x), '')
     name = parts[0] if parts and parts[0] not in (price, free) else ''
     img = Image.new('RGBA', (1080, 330), (0, 0, 0, 0)); d = ImageDraw.Draw(img)

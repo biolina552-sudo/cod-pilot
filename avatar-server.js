@@ -4,6 +4,8 @@
 // a short time by the public shop worker under random names, then deleted.
 const AV_API='https://api.wavespeed.ai/api/v3';
 const AV_MAX_SECONDS=60,AV_AUDIO_LIMIT=8*1024*1024;
+// Public voices stop being served after this, even if nobody polls the job again.
+const AV_AUDIO_TTL=2*60*60*1000;
 const AV_RATE={'480p':0.03,'720p':0.06};// USD per second of audio, 3 s minimum
 const AV_ID_RE=/^\d{13}-[a-f0-9]{8}$/,AV_AUDIO_RE=/^[a-f0-9]{24}\.wav$/;
 const AV_PROMPT='A real person talking naturally to the camera, like a smartphone UGC video ad. Natural head movement, blinking, subtle hand gestures, realistic skin, steady camera, same person and clothes throughout.';
@@ -25,6 +27,15 @@ function avWavSeconds(b){
   return rate>0&&data>0?data/rate:null;
 }
 const avCost=(seconds,res)=>Math.round(Math.max(3,seconds)*AV_RATE[res]*100)/100;
+// Reads at most `limit` bytes even without Content-Length; null if larger.
+async function avRead(request,limit){
+  if(Number(request.headers.get('content-length')||0)>limit)return null;
+  if(!request.body)return new Uint8Array();
+  const reader=request.body.getReader(),chunks=[];let size=0;
+  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();return null}chunks.push(value)}
+  const out=new Uint8Array(size);let at=0;for(const c of chunks){out.set(c,at);at+=c.length}
+  return out;
+}
 const avData=d=>d&&typeof d==='object'&&d.data&&typeof d.data==='object'?d.data:d;
 
 async function avCall(env,path,body){
@@ -48,14 +59,17 @@ async function handleAvatar(request,env,user,u){
   if(!ready.storage)return json({success:false,error:'STORAGE_UNAVAILABLE'},503);
   if(request.method!=='GET'&&request.headers.get('origin')!==u.origin)return json({success:false,error:'FORBIDDEN'},403);
   const mine='avatar-jobs/'+encodeURIComponent(user)+'/';
-  const body=async()=>{if(Number(request.headers.get('content-length')||0)>8192)return null;try{return await request.json()}catch{return null}};
+  const body=async()=>{const raw=await avRead(request,8192);if(!raw)return null;try{return JSON.parse(new TextDecoder().decode(raw))}catch{return null}};
   const load=async id=>{if(!AV_ID_RE.test(id||''))return null;const o=await env.BUCKET.get(mine+id+'.json');return o?o.json():null};
   const save=job=>env.BUCKET.put(mine+job.id+'.json',JSON.stringify(job),{httpMetadata:{contentType:'application/json'}});
   const view=job=>({id:job.id,status:job.status,resolution:job.resolution,seconds:job.seconds,cost_usd:job.cost_usd,created_at:job.created_at,image:job.image,error:job.error||null,video:job.status==='done'?'/api/avatar/video?id='+job.id:null});
   try{
     if(u.pathname==='/api/avatar/list'&&request.method==='GET'){
       const l=await env.BUCKET.list({prefix:mine,limit:20});
-      const jobs=[];for(const o of l.objects){const j=await (await env.BUCKET.get(o.key))?.json();if(j)jobs.push(view(j))}
+      const jobs=[];for(const o of l.objects){const j=await (await env.BUCKET.get(o.key))?.json();if(!j)continue;
+        // Voices of jobs nobody polled any more are deleted once they expire.
+        if(j.audio&&Date.now()-Date.parse(j.created_at)>AV_AUDIO_TTL){await env.BUCKET.delete('public-audio/'+j.audio);delete j.audio;await save(j)}
+        jobs.push(view(j))}
       return json({success:true,jobs});
     }
     if(u.pathname==='/api/avatar/video'&&request.method==='GET'){
@@ -92,25 +106,32 @@ async function handleAvatar(request,env,user,u){
       if(!LP_IMAGE_RE.test(image))return json({success:false,error:'INVALID_IMAGE'},400);
       const img=await env.BUCKET.get('public-images/'+image);
       if(!img||img.customMetadata?.owner!==user)return json({success:false,error:'INVALID_IMAGE'},400);
-      if(Number(request.headers.get('content-length')||0)>AV_AUDIO_LIMIT)return json({success:false,error:'AUDIO_TOO_LONG'},413);
-      const wav=new Uint8Array(await request.arrayBuffer());
-      if(wav.length>AV_AUDIO_LIMIT)return json({success:false,error:'AUDIO_TOO_LONG'},413);
+      const wav=await avRead(request,AV_AUDIO_LIMIT);
+      if(!wav)return json({success:false,error:'AUDIO_TOO_LONG'},413);
       const seconds=avWavSeconds(wav);if(!seconds)return json({success:false,error:'INVALID_AUDIO'},400);
       if(seconds>AV_MAX_SECONDS)return json({success:false,error:'AUDIO_TOO_LONG'},413);
       const audio=lpHex(12)+'.wav';
-      await env.BUCKET.put('public-audio/'+audio,wav,{httpMetadata:{contentType:'audio/wav'},customMetadata:{owner:user}});
+      await env.BUCKET.put('public-audio/'+audio,wav,{httpMetadata:{contentType:'audio/wav'},customMetadata:{owner:user,expires:String(Date.now()+AV_AUDIO_TTL)}});
       const id=String(9999999999999-Date.now()).padStart(13,'0')+'-'+lpHex(4);
-      const job={id,status:'processing',resolution:res,seconds:Math.round(seconds*10)/10,cost_usd:avCost(seconds,res),image,audio,created_at:new Date().toISOString()};
+      const job={id,status:'submitting',resolution:res,seconds:Math.round(seconds*10)/10,cost_usd:avCost(seconds,res),image,audio,created_at:new Date().toISOString()};
+      // The job is saved before the paid call, so it is listed even if a later step fails.
+      await save(job);
       // Never retried automatically: each submit is billed.
       let task;
       try{task=await avCall(env,'/wavespeed-ai/infinitetalk',{image:shop+'/img/'+image,audio:shop+'/aud/'+audio,prompt:AV_PROMPT,resolution:res,seed:-1})}
-      catch(e){await env.BUCKET.delete('public-audio/'+audio);throw e}
-      if(!task.id){await env.BUCKET.delete('public-audio/'+audio);return json({success:false,error:'AVATAR_FAILED'},502)}
-      job.task=String(task.id);await save(job);
+      catch(e){await env.BUCKET.delete('public-audio/'+audio);delete job.audio;job.status='failed';job.error=e.code||'AVATAR_FAILED';await save(job);throw e}
+      if(!task.id){await env.BUCKET.delete('public-audio/'+audio);delete job.audio;job.status='failed';job.error='AVATAR_FAILED';await save(job);return json({success:false,error:'AVATAR_FAILED'},502)}
+      job.task=String(task.id);job.status='processing';
+      // The provider task id is what lets the job be followed later, so retry this save a few times.
+      for(let i=0;;i++){try{await save(job);break}catch(e){if(i>=2)throw e;await new Promise(r=>setTimeout(r,500*(i+1)))}}
       return json({success:true,job:view(job)});
     }
     if(u.pathname==='/api/avatar/job'&&request.method==='GET'){
       const job=await load(u.searchParams.get('id'));if(!job)return json({success:false,error:'NOT_FOUND'},404);
+      // A submit that never got its task id back (the worker stopped mid-call) cannot be followed.
+      if(job.status==='submitting'&&Date.now()-Date.parse(job.created_at)>10*60*1000){
+        job.status='failed';job.error='SUBMIT_UNCONFIRMED';if(job.audio)await env.BUCKET.delete('public-audio/'+job.audio);delete job.audio;await save(job);
+      }
       if(job.status==='processing'){
         if(!env.WAVESPEED_API_KEY)return json({success:false,error:'AVATAR_NOT_CONFIGURED'},503);
         const r=await avCall(env,'/predictions/'+encodeURIComponent(job.task)+'/result');
@@ -123,7 +144,7 @@ async function handleAvatar(request,env,user,u){
         }else if(['failed','cancelled','timeout','deleted'].includes(r.status)||(r.status==='completed'&&!url)){
           job.status='failed';job.error=String(r.error||r.status).slice(0,200);
         }
-        if(job.status!=='processing'){await env.BUCKET.delete('public-audio/'+job.audio);job.finished_at=new Date().toISOString();await save(job)}
+        if(job.status!=='processing'){if(job.audio)await env.BUCKET.delete('public-audio/'+job.audio);delete job.audio;job.finished_at=new Date().toISOString();await save(job)}
       }
       return json({success:true,job:view(job)});
     }

@@ -53,7 +53,8 @@ export default {async fetch(request,env){
   if(m){
     if(!['GET','HEAD'].includes(request.method))return notFound();
     const o=await env.BUCKET.get('public-audio/'+m[1]);
-    if(!o)return notFound();
+    // Only while its job can still need it: an expiry is set when the voice is stored.
+    if(!o||!(Number(o.customMetadata?.expires)>Date.now()))return notFound();
     return new Response(request.method==='HEAD'?null:o.body,{headers:{'content-type':'audio/wav','cache-control':'no-store',...SECURITY}});
   }
 

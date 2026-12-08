@@ -163,15 +163,26 @@ async function speak(text,voice,style){
 
 // 3. Video: voice -> confirm the price -> WaveSpeedAI job -> poll until the video is saved.
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function follow(id,el){
-  for(let i=0;i<180;i++){
-    const d=await api('/api/avatar/job?id='+encodeURIComponent(id));
-    if(d.job.status==='done')return d.job;
-    if(d.job.status==='failed')throw new Error('WaveSpeedAI ما قدرش يكمل الفيديو'+(d.job.error?' ('+d.job.error+')':'')+'.');
-    if(el)say(el,'⏳ الفيديو كيتصاوب... ('+Math.floor(i*5/60)+' دقيقة) ما تسدش الصفحة.');
-    await sleep(5000);
-  }
-  throw new Error('الفيديو طول بزاف. شوف اللائحة لتحت من بعد شوية.');
+// One follower per job; a network or server hiccup is retried with a growing wait,
+// so a paid job is never dropped. The job stays in the list and resumes on reload.
+const followers=new Map();
+function follow(id,el){
+  if(followers.has(id))return followers.get(id);
+  const run=(async()=>{
+    const start=Date.now();let wait=5000;
+    while(Date.now()-start<30*60*1000){
+      let d=null;
+      try{d=await api('/api/avatar/job?id='+encodeURIComponent(id));wait=5000}
+      catch(e){if(['AVATAR_KEY_INVALID','NOT_FOUND','AVATAR_OWNER_ONLY','UNAUTHENTICATED'].includes(e.code))throw e;wait=Math.min(wait*2,60000)}
+      if(d&&d.job.status==='done')return d.job;
+      if(d&&d.job.status==='failed')throw Object.assign(new Error('WaveSpeedAI ما قدرش يكمل الفيديو'+(d.job.error?' ('+d.job.error+')':'')+'.'),{terminal:true});
+      if(el)say(el,'⏳ الفيديو كيتصاوب... ('+Math.floor((Date.now()-start)/60000)+' دقيقة)'+(d?'':' كنعاودو نتصلو...')+' تقدر تسد الصفحة، غادي تلقاه لتحت.');
+      await sleep(wait);
+    }
+    throw new Error('الفيديو طول بزاف. رجع لهاد الصفحة من بعد شوية، غادي تلقاه فاللائحة.');
+  })();
+  followers.set(id,run);run.finally(()=>followers.delete(id)).catch(()=>{});
+  return run;
 }
 $('go').onclick=async()=>{
   const text=$('text').value.trim(),voice=$('voice').value,style=$('style').value,res=$('res').value;
@@ -184,15 +195,15 @@ $('go').onclick=async()=>{
     for(let i=0;i<pieces.length;i++){say('s3','⏳ كنصايبو الصوت'+(pieces.length>1?' ('+(i+1)+'/'+pieces.length+')':'')+'...');parts.push(await speak(pieces[i],voice,style))}
     const wav=joinWav(parts),sec=wavSeconds(wav);
     if(sec>(status.max_seconds||60))throw new Error('الصوت فيه '+Math.round(sec)+' ثانية. خليه تحت دقيقة (نقص من النص).');
-    const usd=Math.max(3,sec)*((status.rates||{})[res]||0.03);
+    const usd=Math.max(3,sec)*status.rates[res];
     if(!confirm('الصوت فيه '+Math.round(sec)+' ثانية.\nالثمن تقريبا: '+usd.toFixed(2)+' دولار (~'+Math.round(usd*10)+' درهم) من الرصيد ديال WaveSpeedAI.\n\nنكملو؟'))return say('s3','وقفنا. ما تخلص والو.');
     say('s3','⏳ كنصيفطو للشخصية...');
     const d=await api('/api/avatar/start?image='+encodeURIComponent(image)+'&resolution='+res,{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav});
-    const job=await follow(d.job.id,'s3');
+    refresh();
+    await follow(d.job.id,'s3');
     say('s3','✅ الفيديو واجد! شوفو وحملو لتحت.','ok');
-    await refresh();
   }catch(e){say('s3','❌ '+e.message,'err')}
-  finally{$('go').disabled=false}
+  finally{$('go').disabled=false;refresh()}
 };
 
 function item(j){
@@ -201,17 +212,19 @@ function item(j){
   it.append(p);
   if(j.status==='done'){const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src=j.video;const a=document.createElement('a');a.className='dl';a.href=j.video;a.download='cod-pilot-'+j.id+'.mp4';a.textContent='⬇️ حمل الفيديو (MP4)';it.append(v,a)}
   else if(j.status==='failed'){const s=document.createElement('p');s.className='err';s.textContent='❌ ما تصاوبش'+(j.error?': '+j.error:'');it.append(s)}
-  else{const s=document.createElement('p');s.textContent='⏳ مازال كيتصاوب...';it.append(s);follow(j.id).then(refresh).catch(()=>{})}
+  else{const s=document.createElement('p');s.textContent='⏳ مازال كيتصاوب...';it.append(s);follow(j.id).then(refresh,refresh)}
   return it;
 }
 async function refresh(){
   try{const d=await api('/api/avatar/list');$('list').replaceChildren(...d.jobs.map(item));$('results').style.display=d.jobs.length?'block':'none'}catch{}
 }
 (async()=>{
-  try{status=await api('/api/avatar/status')}catch(e){return say('s3','❌ '+e.message,'err')}
+  // The button stays off until the real prices are known.
+  $('go').disabled=true;
+  try{status=await api('/api/avatar/status')}catch(e){return say('s3','❌ '+e.message+' عاود حل الصفحة.','err')}
   if(!status.allowed){$('setup').style.display='block';$('setup').textContent=ERRORS.AVATAR_OWNER_ONLY;$('go').disabled=true;return}
   if(!status.ready.video){$('setup').style.display='block';$('setup').innerHTML='⚠️ باقي خاص <b>المفتاح ديال WaveSpeedAI</b> فالتطبيق. الصفحة خدامة، ولكن الفيديو غادي يخدم غير ملي يتحط المفتاح.'}
-  showFace();refresh();
+  $('go').disabled=false;showFace();refresh();
 })();
 </script>
 </body>
