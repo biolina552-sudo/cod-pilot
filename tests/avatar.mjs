@@ -12,7 +12,10 @@ function bucket(){
     async put(key,data,o={}){const bytes=typeof data==='string'?new TextEncoder().encode(data):new Uint8Array(data);m.set(key,{bytes,http:o.httpMetadata||{},meta:o.customMetadata||{}})},
     async get(key){return obj(key,m.get(key))||null},
     async delete(key){m.delete(key)},
-    async list({prefix='',limit=1000}={}){return {objects:[...m.keys()].filter(k=>k.startsWith(prefix)).sort().slice(0,limit).map(k=>obj(k,m.get(k))),truncated:false}}
+    // Pages like R2: `truncated` plus an opaque `cursor` (here, the last key returned, so deletes between pages are safe).
+    // pageSize lets a test force small pages.
+    async list({prefix='',limit=1000,cursor}={}){const keys=[...m.keys()].filter(k=>k.startsWith(prefix)&&(!cursor||k>cursor)).sort(),page=keys.slice(0,Math.min(limit,this.pageSize||1000));
+      const more=page.length<keys.length;return {objects:page.map(k=>obj(k,m.get(k))),truncated:more,cursor:more?page[page.length-1]:undefined}}
   };
 }
 function wav(seconds,rate=24000){
@@ -114,6 +117,13 @@ const {deleteExpiredVoices}=await import('../cloudflare/entry.js');
 await env.BUCKET.put('public-audio/old.wav',wav(1),{customMetadata:{expires:String(Date.now()-1)}});
 await env.BUCKET.put('public-audio/new.wav',wav(1),{customMetadata:{expires:String(Date.now()+60000)}});
 assert.equal(await deleteExpiredVoices(env),1);assert.ok(!env.BUCKET.m.has('public-audio/old.wav')&&env.BUCKET.m.has('public-audio/new.wav'));
+// The cron trigger itself (no app request) walks every page of the listing.
+const worker=(await import('../cloudflare/entry.js')).default;
+for(let i=0;i<7;i++)await env.BUCKET.put('public-audio/exp'+i+'.wav',wav(1),{customMetadata:{expires:String(Date.now()-1)}});
+await env.BUCKET.put('public-audio/live2.wav',wav(1),{customMetadata:{expires:String(Date.now()+60000)}});
+env.BUCKET.pageSize=2;const waits=[];await worker.scheduled({cron:'17 * * * *'},env,{waitUntil:p=>waits.push(p)});await Promise.all(waits);env.BUCKET.pageSize=0;
+assert.equal(waits.length,1);
+const left=[...env.BUCKET.m.keys()];assert.ok(!left.some(k=>k.startsWith('public-audio/exp'))&&left.includes('public-audio/live2.wav')&&left.includes('public-audio/new.wav'));
 
 // Page script parses.
 const html=readFileSync('avatar.html','utf8');new vm.Script(html.match(/<script>([\s\S]*)<\/script>/)[1]);
