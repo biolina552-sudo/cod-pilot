@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فيديو بشخصية | COD Pilot</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--text:#1d2433;--muted:#6b7280;--accent:#4f46e5;--line:#e5e7eb;--ok:#047857;--err:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1220;--card:#181c2e;--text:#eef0f6;--muted:#9aa3b5;--accent:#818cf8;--line:#2a3047;--ok:#34d399;--err:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,"Segoe UI",Tahoma,sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:26px;margin:0 0 4px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.top a{color:var(--accent);font-size:14px;text-decoration:none}
+.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.step{display:inline-block;background:var(--accent);color:#fff;border-radius:50%;width:26px;height:26px;text-align:center;line-height:26px;font-weight:700;margin-left:8px}
+label{display:block;font-weight:700;margin-bottom:8px}
+select,textarea,input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
+textarea{min-height:140px;resize:vertical}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1 1 200px}
+.hint{color:var(--muted);font-size:14px;margin-top:6px}
+button{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:14px 22px;font:inherit;font-weight:700;cursor:pointer;width:100%;font-size:18px}
+button.light{background:transparent;color:var(--accent);border:1px solid var(--accent);font-size:15px;padding:10px 14px;width:auto}
+button:disabled{opacity:.6;cursor:wait}
+.chars{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.chars button{font-size:15px;padding:12px 8px}
+#preview{display:none;margin-top:14px;text-align:center}
+#preview img{max-height:320px;max-width:100%;border-radius:12px;border:1px solid var(--line)}
+.status{margin-top:12px;font-weight:700}
+.ok{color:var(--ok)}.err{color:var(--err)}
+.notice{background:var(--bg);border:1px dashed var(--line);border-radius:12px;padding:12px;margin-bottom:16px}
+video{width:100%;max-width:360px;border-radius:12px;display:block;margin:10px auto 0;background:#000}
+a.dl{display:inline-block;margin-top:8px;color:var(--accent);font-weight:700}
+.item{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.item p{margin:0;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><h1>🎬 فيديو بشخصية حقيقية</h1><a href="/">← الرجوع</a></div>
+<p class="sub">ختار الشخصية، كتب على المنتج، والتطبيق كيصاوب الصوت بالدارجة والفيديو: الشخصية كتهضر وكتحرك راسها ويديها بشكل طبيعي.</p>
+<div class="notice" id="setup" style="display:none"></div>
+
+<div class="card">
+  <label><span class="step">1</span>الشخصية</label>
+  <div class="chars">
+    <button class="light" data-preset="0">👩 سلمى (بالحجاب)</button>
+    <button class="light" data-preset="1">👩 ياسمين</button>
+    <button class="light" data-preset="2">👨 يوسف</button>
+    <button class="light" data-preset="3">👴 الحاج عمر</button>
+    <button class="light" id="upload-btn">📷 صورة ديالي</button>
+  </div>
+  <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
+  <div class="hint">كل مرة كتكليكي على شخصية كتخرج صورة جديدة (فابور، شي 6 فالنهار). الصورة الطويلة (بحال صورة التليفون) كتعطي فيديو ديال تيكتوك.</div>
+  <div id="preview"><img id="face" alt="الشخصية"></div>
+  <div class="status" id="s1"></div>
+</div>
+
+<div class="card">
+  <label for="product"><span class="step">2</span>المنتج والكلام</label>
+  <input type="text" id="product" maxlength="400" placeholder="مثلا: جهاز إزالة الشعر 2 في 1، 199 درهم، التوصيل فابور">
+  <div class="row" style="margin-top:12px">
+    <div>
+      <label for="voice" style="font-weight:400">الصوت</label>
+      <select id="voice"></select>
+    </div>
+    <div>
+      <label for="style" style="font-weight:400">طريقة الكلام</label>
+      <select id="style">
+        <option value="">عادي ومقنع</option>
+        <option value="hype">حماسي (تيكتوك)</option>
+        <option value="calm">هادئ بحال صاحبتك</option>
+        <option value="testimonial">شهادة ديال كليان</option>
+      </select>
+    </div>
+  </div>
+  <div style="margin-top:12px"><button class="light" id="write">✍️ كتب ليا النص</button></div>
+  <textarea id="text" maxlength="900" style="margin-top:12px" placeholder="النص اللي غادي تقولو الشخصية (تقدر تبدلو)"></textarea>
+  <div class="hint"><span id="count">0</span> / 900 حرف. 70 كلمة تقريبا = 30 ثانية.</div>
+  <div class="status" id="s2"></div>
+</div>
+
+<div class="card">
+  <label for="res"><span class="step">3</span>الجودة</label>
+  <select id="res">
+    <option value="480p">عادية 480p (تقريبا 0.30 درهم للثانية)</option>
+    <option value="720p">عالية 720p (تقريبا 0.60 درهم للثانية)</option>
+  </select>
+  <div class="hint">كتخلص غير على الثواني ديال الصوت. فيديو ديال 30 ثانية: تقريبا 9 دراهم بـ 480p ولا 18 درهم بـ 720p.</div>
+</div>
+
+<button id="go">🎬 صايب الفيديو</button>
+<div class="status" id="s3"></div>
+
+<div class="card" id="results" style="display:none;margin-top:16px">
+  <label>الفيديوهات ديالك</label>
+  <div id="list"></div>
+</div>
+</main>
+
+<script>
+const VOICES=[['Sulafat','Sulafat (امرأة، دافية)'],['Kore','Kore (امرأة، قوية)'],['Leda','Leda (امرأة، شابة)'],['Aoede','Aoede (امرأة، خفيفة)'],['Despina','Despina (امرأة، ناعمة)'],['Puck','Puck (راجل، فرحان)'],['Orus','Orus (راجل، ثابت)'],['Charon','Charon (راجل، كيشرح)'],['Fenrir','Fenrir (راجل، متحمس)'],['Alnilam','Alnilam (راجل، جدي)']];
+const PRESET_VOICE=['Sulafat','Leda','Puck','Orus'];
+const ERRORS={AVATAR_OWNER_ONLY:'هاد الحساب ما عندوش الحق يصايب الفيديوهات.',AVATAR_NOT_CONFIGURED:'المفتاح ديال WaveSpeedAI ما محطوطش فالتطبيق.',AVATAR_KEY_INVALID:'WaveSpeedAI رفض المفتاح. تأكد منو.',AVATAR_NO_CREDIT:'ما بقاش الرصيد فـ WaveSpeedAI. زيد شوية فالحساب ديالك تما.',AVATAR_BUSY:'WaveSpeedAI عامر دابا. عاود من بعد دقيقة.',AVATAR_FAILED:'WaveSpeedAI ما قدرش يصاوب الفيديو.',AVATAR_SAVE_FAILED:'الفيديو تبعث ولكن ما قدرناش نسجلوه. ما تعاودش، صيفط ليا هاد الرقم:',AUDIO_TOO_LONG:'الصوت طويل بزاف. خليه تحت دقيقة.',INVALID_AUDIO:'الصوت فيه مشكل. عاود صاوبو.',INVALID_IMAGE:'ختار الشخصية عاود.',IMAGE_TOO_LARGE:'الصورة كبيرة بزاف (كتر من 5MB).',CF_DAILY_LIMIT:'سالات الصور الفابور ديال اليوم. حط صورة ديالك ولا عاود غدا.',CF_FAILED:'ما قدرناش نصاوبو الصورة. عاود جرب.',AI_NOT_CONFIGURED:'المفتاح ديال Gemini ما محطوطش فالتطبيق.',GEMINI_RATE_LIMITED:'وصلتي للحد ديال Gemini دابا. عاود من بعد شوية.',GEMINI_NEEDS_BILLING:'Gemini كيطلب الخلاص باش يكمل.',GEMINI_AUTH_FAILED:'المفتاح ديال Gemini غالط.',VOICE_LIMIT:'وصلتي للحد ديال الصوت الفابور. عاود من بعد شوية.',VOICE_NOT_CONFIGURED:'المفتاح ديال Gemini ما محطوطش فالتطبيق.',UNAUTHENTICATED:'خاصك تدخل للحساب ديالك عاود.'};
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+for(const [v,n] of VOICES){const o=document.createElement('option');o.value=v;o.textContent=n;$('voice').appendChild(o)}
+$('voice').value=store.get('av-voice')||'Sulafat';$('style').value=store.get('av-style')||'';$('res').value=store.get('av-res')||'480p';$('product').value=store.get('av-product')||'';
+$('text').addEventListener('input',()=>$('count').textContent=$('text').value.length);
+const say=(el,msg,cls)=>{$(el).className='status '+(cls||'');$(el).textContent=msg};
+const fail=e=>{const err=new Error(ERRORS[e.error]?ERRORS[e.error]+(e.error==='AVATAR_SAVE_FAILED'&&e.detail?' ('+e.detail+')':''):('وقع مشكل ('+(e.error||'?')+')'+(e.detail?': '+e.detail:'')));err.code=e.error;return err};
+async function api(path,opts={}){
+  const r=await fetch(path,opts);let d={};try{d=await r.json()}catch{}
+  if(!r.ok||d.success===false)throw fail(d);return d;
+}
+let status={shop:''},image=store.get('av-image')||'';
+function showFace(){if(!image||!status.shop)return;$('face').src=status.shop+'/img/'+image;$('preview').style.display='block'}
+
+// 1. Character: a free generated portrait or the user's own photo.
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=async()=>{
+  const all=document.querySelectorAll('.chars button');all.forEach(x=>x.disabled=true);
+  say('s1','⏳ كنصاوبو الشخصية... شي 10 حتى 30 ثانية');
+  try{const d=await api('/api/avatar/character',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({preset:Number(b.dataset.preset)})});
+    image=d.image;store.set('av-image',image);showFace();$('voice').value=PRESET_VOICE[b.dataset.preset];say('s1','✅ واجدة! إلا ما عجباتكش، كليكي عاود.','ok')}
+  catch(e){say('s1','❌ '+e.message,'err')}
+  finally{all.forEach(x=>x.disabled=false)}
+});
+$('upload-btn').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f)return;$('file').value='';
+  if(f.size>5*1024*1024)return say('s1','❌ '+ERRORS.IMAGE_TOO_LARGE,'err');
+  say('s1','⏳ كنطلعو الصورة...');
+  try{const d=await api('/api/landing/image',{method:'POST',headers:{'Content-Type':f.type||'image/jpeg'},body:f});image=d.id;store.set('av-image',image);showFace();say('s1','✅ الصورة واجدة. خاص الوجه يكون واضح وكيشوف للكاميرا.','ok')}
+  catch(e){say('s1','❌ '+e.message,'err')}
+};
+
+// 2. Script written by Gemini from the product line.
+$('write').onclick=async()=>{
+  const product=$('product').value.trim();if(!product)return say('s2','كتب سمية المنتج والثمن الأول.','err');
+  store.set('av-product',product);$('write').disabled=true;say('s2','⏳ كنكتبو النص...');
+  try{const d=await api('/api/avatar/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({product,style:$('style').value})});$('text').value=d.text;$('count').textContent=d.text.length;say('s2','✅ النص واجد. تقدر تبدل فيه.','ok')}
+  catch(e){say('s2','❌ '+e.message,'err')}
+  finally{$('write').disabled=false}
+};
+
+// Voice: same splitting and joining as the voice page (the server takes 1000 characters per call).
+function chunks(text,max=900){const out=[];let cur='';
+  for(let s of text.match(/[^.!?؟،,\n]+[.!?؟،,\n]*|[.!?؟،,\n]+/g)||[]){
+    while(s.length>max){if(cur.trim())out.push(cur.trim());cur='';let k=s.lastIndexOf(' ',max);if(k<=0)k=max;out.push(s.slice(0,k).trim());s=s.slice(k).trimStart()}
+    if((cur+s).length>max){if(cur.trim())out.push(cur.trim());cur=''}
+    cur+=s}
+  if(cur.trim())out.push(cur.trim());return out}
+function wavData(u){const v=new DataView(u.buffer,u.byteOffset,u.byteLength);let o=12;while(o+8<=u.length){const id=String.fromCharCode(...u.slice(o,o+4)),n=v.getUint32(o+4,true);if(id==='data')return {start:o+8,bytes:u.slice(o+8,Math.min(u.length,o+8+n))};o+=8+n+(n&1)}throw new Error('الصوت اللي رجع ما مفهومش. عاود جرب.')}
+function joinWav(parts){if(parts.length===1)return parts[0];const first=wavData(parts[0]),datas=parts.map(p=>wavData(p).bytes);const len=datas.reduce((a,d)=>a+d.length,0);const out=new Uint8Array(first.start+len);out.set(parts[0].slice(0,first.start));const v=new DataView(out.buffer);v.setUint32(4,out.length-8,true);v.setUint32(first.start-4,len,true);let o=first.start;for(const d of datas){out.set(d,o);o+=d.length}return out}
+function wavSeconds(u){const v=new DataView(u.buffer,u.byteOffset,u.byteLength);let o=12,rate=0;while(o+8<=u.length){const id=String.fromCharCode(...u.slice(o,o+4)),n=v.getUint32(o+4,true);if(id==='fmt ')rate=v.getUint32(o+16,true);if(id==='data')return rate?Math.min(n,u.length-o-8)/rate:0;o+=8+n+(n&1)}return 0}
+async function speak(text,voice,style){
+  const r=await fetch('/api/voice/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:'google',voice,style:style||undefined,text})});
+  if(!r.ok){let e={};try{e=await r.json()}catch{}throw fail(e)}
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+// 3. Video: voice -> confirm the price -> WaveSpeedAI job -> poll until the video is saved.
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// One follower per job; a network or server hiccup is retried with a growing wait,
+// so a paid job is never dropped. The job stays in the list and resumes on reload.
+const followers=new Map(),paused=new Map();
+function follow(id,el){
+  if(followers.has(id))return followers.get(id);
+  const run=(async()=>{
+    const start=Date.now();let wait=5000;
+    while(Date.now()-start<30*60*1000){
+      let d=null;
+      try{d=await api('/api/avatar/job?id='+encodeURIComponent(id));wait=5000}
+      catch(e){if(['AVATAR_KEY_INVALID','NOT_FOUND','AVATAR_OWNER_ONLY','UNAUTHENTICATED'].includes(e.code)){paused.set(id,e);throw e}wait=Math.min(wait*2,60000)}
+      if(d&&d.job.status==='done')return d.job;
+      if(d&&d.job.status==='failed')throw Object.assign(new Error('WaveSpeedAI ما قدرش يكمل الفيديو'+(d.job.error?' ('+d.job.error+')':'')+'.'),{terminal:true});
+      if(el)say(el,'⏳ الفيديو كيتصاوب... ('+Math.floor((Date.now()-start)/60000)+' دقيقة)'+(d?'':' كنعاودو نتصلو...')+' تقدر تسد الصفحة، غادي تلقاه لتحت.');
+      await sleep(wait);
+    }
+    const e=new Error('الفيديو طول بزاف. كليكي "🔄 عاود شوف" من بعد شوية.');paused.set(id,e);throw e;
+  })();
+  followers.set(id,run);run.finally(()=>followers.delete(id)).catch(()=>{});
+  return run;
+}
+$('go').onclick=async()=>{
+  const text=$('text').value.trim(),voice=$('voice').value,style=$('style').value,res=$('res').value;
+  if(!image)return say('s3','ختار الشخصية فالخطوة 1.','err');
+  if(!text)return say('s3','كتب النص فالخطوة 2 (ولا كليكي "كتب ليا النص").','err');
+  store.set('av-voice',voice);store.set('av-style',style);store.set('av-res',res);
+  $('go').disabled=true;
+  try{
+    const pieces=chunks(text),parts=[];
+    for(let i=0;i<pieces.length;i++){say('s3','⏳ كنصايبو الصوت'+(pieces.length>1?' ('+(i+1)+'/'+pieces.length+')':'')+'...');parts.push(await speak(pieces[i],voice,style))}
+    const wav=joinWav(parts),sec=wavSeconds(wav);
+    if(sec>(status.max_seconds||60))throw new Error('الصوت فيه '+Math.round(sec)+' ثانية. خليه تحت دقيقة (نقص من النص).');
+    const usd=Math.max(3,sec)*status.rates[res];
+    if(!confirm('الصوت فيه '+Math.round(sec)+' ثانية.\nالثمن تقريبا: '+usd.toFixed(2)+' دولار (~'+Math.round(usd*10)+' درهم) من الرصيد ديال WaveSpeedAI.\n\nنكملو؟'))return say('s3','وقفنا. ما تخلص والو.');
+    say('s3','⏳ كنصيفطو للشخصية...');
+    const d=await api('/api/avatar/start?image='+encodeURIComponent(image)+'&resolution='+res,{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav});
+    refresh();
+    await follow(d.job.id,'s3');
+    say('s3','✅ الفيديو واجد! شوفو وحملو لتحت.','ok');
+  }catch(e){say('s3','❌ '+e.message,'err')}
+  finally{$('go').disabled=false;refresh()}
+};
+
+function item(j){
+  const it=document.createElement('div');it.className='item';
+  const p=document.createElement('p');p.textContent=new Date(j.created_at).toLocaleString('ar-MA')+' · '+j.seconds+' ثانية · '+j.resolution+' · ~'+Math.round(j.cost_usd*10)+' درهم';
+  it.append(p);
+  if(j.status==='done'){const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src=j.video;const a=document.createElement('a');a.className='dl';a.href=j.video;a.download='cod-pilot-'+j.id+'.mp4';a.textContent='⬇️ حمل الفيديو (MP4)';it.append(v,a)}
+  else if(j.status==='failed'){const s=document.createElement('p');s.className='err';s.textContent='❌ ما تصاوبش'+(j.error?': '+j.error:'');it.append(s)}
+  else{const s=document.createElement('p');s.textContent='⏳ مازال كيتصاوب...';it.append(s);
+    // A permanent error (key, sign-in) stops following; the owner resumes by hand once it is fixed.
+    // A paused job stays paused across list refreshes until the owner clicks resume.
+    const stop=e=>{s.className='err';s.textContent='⚠️ '+e.message;
+      const b=document.createElement('button');b.className='light';b.textContent='🔄 عاود شوف';b.onclick=()=>{b.remove();paused.delete(j.id);s.className='';s.textContent='⏳ مازال كيتصاوب...';watch()};it.append(b)};
+    const watch=()=>follow(j.id).then(refresh,e=>e.terminal?refresh():stop(e));
+    if(paused.has(j.id))stop(paused.get(j.id));else watch()}
+  return it;
+}
+async function refresh(){
+  try{const d=await api('/api/avatar/list');$('list').replaceChildren(...d.jobs.map(item));$('results').style.display=d.jobs.length?'block':'none'}catch{}
+}
+(async()=>{
+  // The button stays off until the real prices are known.
+  $('go').disabled=true;
+  try{status=await api('/api/avatar/status')}catch(e){return say('s3','❌ '+e.message+' عاود حل الصفحة.','err')}
+  if(!status.allowed){$('setup').style.display='block';$('setup').textContent=ERRORS.AVATAR_OWNER_ONLY;$('go').disabled=true;return}
+  if(!status.ready.video){$('setup').style.display='block';$('setup').innerHTML='⚠️ باقي خاص <b>المفتاح ديال WaveSpeedAI</b> فالتطبيق. الصفحة خدامة، ولكن الفيديو غادي يخدم غير ملي يتحط المفتاح.'}
+  $('go').disabled=false;showFace();refresh();
+})();
+</script>
+</body>
+</html>
