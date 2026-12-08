@@ -179,7 +179,7 @@ function follow(id,el){
       if(el)say(el,'⏳ الفيديو كيتصاوب... ('+Math.floor((Date.now()-start)/60000)+' دقيقة)'+(d?'':' كنعاودو نتصلو...')+' تقدر تسد الصفحة، غادي تلقاه لتحت.');
       await sleep(wait);
     }
-    throw new Error('الفيديو طول بزاف. رجع لهاد الصفحة من بعد شوية، غادي تلقاه فاللائحة.');
+    const e=new Error('الفيديو طول بزاف. كليكي "🔄 عاود شوف" من بعد شوية.');paused.set(id,e);throw e;
   })();
   followers.set(id,run);run.finally(()=>followers.delete(id)).catch(()=>{});
   return run;
